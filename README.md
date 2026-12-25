@@ -21,6 +21,8 @@ npm start
 
 Visit `http://localhost:5000/api/health`, then inspect `/api/config` and `/api/settings`. Restart the process and observe the settings reset.
 
-## Scope and limitations
+## Storage and limits
 
-State is shared across clients and is lost on restart. Keep the service local until storage and account separation are implemented.
+Preferences use an HTTP-only session cookie on the same origin. The API keeps the last 1,000 updated sessions in memory. Restarting it clears preferences. Durations range from 1 to 180 whole minutes. Use synthetic settings for local testing.
+
+Run node --test on Node 22 to check validation and session isolation.

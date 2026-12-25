@@ -4,8 +4,8 @@ const cors = require("cors");
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-app.use(cors());
-app.use(express.json());
+app.use(cors({ origin: process.env.FRONTEND_ORIGIN || "http://localhost:3000" }));
+app.use(express.json({limit:"8kb"}));
 
 const appConfig = {
   timerPresets: {
@@ -58,7 +58,7 @@ const appConfig = {
   ],
 };
 
-let userSettings = {
+const defaults = {
   theme: "dark",
   wallpaperId: "cozy-bed",
   selectedTrackId: "rainy-lofi",
@@ -74,27 +74,55 @@ app.get("/api/config", (_req, res) => {
   res.json(appConfig);
 });
 
-app.get("/api/settings", (_req, res) => {
-  res.json(userSettings);
+const { randomUUID } = require("node:crypto");
+const sessions = new Map();
+
+function sessionId(req) {
+  return /(?:^|; *)focusId=([a-f0-9-]{36})(?:;|$)/.exec(req.headers.cookie || "")?.[1];
+}
+
+app.use("/api/settings", (_req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+
+app.get("/api/settings", (req, res) => {
+  res.json(sessions.get(sessionId(req)) || defaults);
 });
 
 app.post("/api/settings", (req, res) => {
-  userSettings = {
-    ...userSettings,
-    ...req.body,
-    customDurations: {
-      ...userSettings.customDurations,
-      ...(req.body.customDurations || {}),
-    },
+  const patch = req.body;
+  const valid = {
+    theme: v => appConfig.themes.includes(v),
+    wallpaperId: v => appConfig.wallpapers.some(w => w.id === v),
+    selectedTrackId: v => appConfig.tracks.some(t => t.id === v),
+    volume: v => Number.isFinite(v) && v >= 0 && v <= 1,
+    customDurations: v => v && typeof v === "object" && !Array.isArray(v) &&
+      Object.entries(v).every(([k,m]) => Object.hasOwn(defaults.customDurations,k)
+        && Number.isInteger(m) && m >= 1 && m <= 180)
   };
-
-  res.json({ ok: true, settings: userSettings });
+  if (!patch || Array.isArray(patch) || !Object.entries(patch).every(([k,v]) =>
+      Object.hasOwn(valid,k) && valid[k](v))) {
+    return res.status(400).json({error:"Invalid timer preferences"});
+  }
+  let id = sessionId(req);
+  if (!sessions.has(id)) {
+    id = randomUUID();
+    res.cookie("focusId", id, { httpOnly:true, sameSite:"lax", path:"/api/settings" });
+  }
+  const old = sessions.get(id) || defaults;
+  const settings = {...old, ...patch, customDurations:{...old.customDurations,...patch.customDurations}};
+  sessions.delete(id);
+  sessions.set(id, settings);
+  if (sessions.size > 1000) sessions.delete(sessions.keys().next().value);
+  res.json({ok:true, settings});
 });
 
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
-app.listen(PORT, () => {
+module.exports = app;
+if (require.main === module) app.listen(PORT, () => {
   console.log(`Pomodoro API running on http://localhost:${PORT}`);
 });
