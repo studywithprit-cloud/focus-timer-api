@@ -6,7 +6,7 @@ Serve media options and timer preferences to the Focus Timer interface.
 
 ## How it works
 
-`GET /api/config` supplies the available tracks and wallpapers. `GET /api/settings` returns preferences. `POST /api/settings` merges updates into the running process.
+`GET /api/config` supplies the gradient wallpapers and an empty track list. `GET /api/settings` returns preferences. `POST /api/settings` merges updates into the running process.
 
 ## Run locally
 
@@ -26,3 +26,7 @@ Visit `http://localhost:5000/api/health`, then inspect `/api/config` and `/api/s
 Preferences use an HTTP-only session cookie on the same origin. The API keeps the last 1,000 updated sessions in memory. Restarting it clears preferences. Durations range from 1 to 180 whole minutes. Use synthetic settings for local testing.
 
 Run node --test on Node 22 to check validation and session isolation.
+
+## Local checks
+
+Start node server.js on port 5000 and run the web client with npm start. The config provides CSS gradients and an empty tracks array. Audio stays on the device.
